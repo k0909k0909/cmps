@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -22,10 +21,12 @@
 
         button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
-        .player-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 15px; text-align: left; }
-        .input-group { display: flex; align-items: center; }
-        .input-group input { flex-grow: 1; padding: 8px; font-size: 16px; border: 1px solid #ccc; border-radius: 5px; width: 100%; box-sizing: border-box;}
-        .remove-btn { margin-left: 5px; background-color: #ff6b6b; color: white; border: none; padding: 8px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+        .player-inputs { display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; text-align: left; }
+        .input-group { display: flex; align-items: center; gap: 5px; }
+        .input-group input[type="text"] { flex-grow: 1; padding: 8px; font-size: 16px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        .spec-label { display: flex; align-items: center; font-size: 12px; cursor: pointer; white-space: nowrap; background: #eee; padding: 6px 8px; border-radius: 5px; user-select: none; }
+        .spec-label input { margin-right: 3px; }
+        .remove-btn { background-color: #ff6b6b; color: white; border: none; padding: 8px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; }
         .add-btn { background-color: #4CAF50; color: white; border: none; padding: 10px; font-size: 14px; border-radius: 5px; cursor: pointer; margin-bottom: 20px; font-weight: bold; width: 100%; }
         
         details.settings-area { margin-bottom: 20px; text-align: left; background: #f9f9f9; padding: 12px; border-radius: 5px; border: 1px solid #ddd; }
@@ -34,7 +35,6 @@
         
         /* マップ選択エリアのデザイン調整 */
         .checkbox-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; margin-top: 10px; }
-        /* 文字が長くて折り返されても綺麗に見えるように flex-start に変更 */
         .checkbox-grid label { display: flex; align-items: flex-start; cursor: pointer; padding: 3px 0; line-height: 1.4; }
         .checkbox-grid input { margin-right: 8px; width: 18px; height: 18px; flex-shrink: 0; margin-top: 0; }
 
@@ -90,7 +90,7 @@
 
 <div class="container">
     <div class="header-wrapper">
-        <h1>🧭 コンパスカスタム用</h1>
+        <h1>コンパスカスタム用</h1>
         <button type="button" class="btn-patch-icon" onclick="openPatchNotes()">📄</button>
     </div>
 
@@ -111,12 +111,36 @@
         </details>
 
         <div id="playerList" class="player-inputs">
-            <div class="input-group"><input type="text" class="playerName" placeholder="1"><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button></div>
-            <div class="input-group"><input type="text" class="playerName" placeholder="2"><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button></div>
-            <div class="input-group"><input type="text" class="playerName" placeholder="3"><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button></div>
-            <div class="input-group"><input type="text" class="playerName" placeholder="4"><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button></div>
-            <div class="input-group"><input type="text" class="playerName" placeholder="5"><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button></div>
-            <div class="input-group"><input type="text" class="playerName" placeholder="6"><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button></div>
+            <div class="input-group">
+                <input type="text" class="playerName" placeholder="1">
+                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
+            </div>
+            <div class="input-group">
+                <input type="text" class="playerName" placeholder="2">
+                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
+            </div>
+            <div class="input-group">
+                <input type="text" class="playerName" placeholder="3">
+                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
+            </div>
+            <div class="input-group">
+                <input type="text" class="playerName" placeholder="4">
+                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
+            </div>
+            <div class="input-group">
+                <input type="text" class="playerName" placeholder="5">
+                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
+            </div>
+            <div class="input-group">
+                <input type="text" class="playerName" placeholder="6">
+                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
+            </div>
         </div>
         <button type="button" class="add-btn" onclick="addPlayerInput()">＋ 枠を増やす</button>
 
@@ -411,7 +435,7 @@
     function addPlayerInput() {
         const div = document.createElement('div');
         div.className = 'input-group';
-        div.innerHTML = `<input type="text" class="playerName" value=""><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>`;
+        div.innerHTML = `<input type="text" class="playerName" value=""><label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>`;
         document.getElementById('playerList').appendChild(div);
         updatePlayerPlaceholders();
     }
@@ -422,8 +446,25 @@
         });
     }
 
-    function getValidPlayers() {
-        return Array.from(document.querySelectorAll('.playerName')).map(input => input.value.trim()).filter(name => name !== '');
+    function getPlayersData() {
+        const active = [];
+        const fixedSpectators = [];
+
+        document.querySelectorAll('.input-group').forEach(group => {
+            const nameInput = group.querySelector('.playerName');
+            const specCheckbox = group.querySelector('.isSpectator');
+            const name = nameInput.value.trim();
+
+            if (name !== '') {
+                if (specCheckbox && specCheckbox.checked) {
+                    fixedSpectators.push(name);
+                } else {
+                    active.push(name);
+                }
+            }
+        });
+
+        return { active, fixedSpectators };
     }
 
     function shuffleArray(array) {
@@ -437,14 +478,15 @@
 
     function generateTeam(teamSize) {
         document.getElementById('errorMessage').style.display = 'none';
-        const players = getValidPlayers();
-        if (players.length < teamSize * 2) {
-            document.getElementById('errorMessage').innerText = `⚠️ 最低${teamSize * 2}人必要です`;
+        const { active, fixedSpectators } = getPlayersData();
+
+        if (active.length < teamSize * 2) {
+            document.getElementById('errorMessage').innerText = `⚠️ 抽選対象のプレイヤーが最低${teamSize * 2}人必要です（確定観戦を除く）`;
             document.getElementById('errorMessage').style.display = 'block';
             return false;
         }
 
-        let pool = shuffleArray(players);
+        let pool = shuffleArray(active);
         let playing = [];
 
         let guaranteed = pool.filter(p => previousExcluded.includes(p));
@@ -454,11 +496,15 @@
         let shuffledPlaying = shuffleArray(playing);
         currentMatchPlayers.blue = shuffledPlaying.slice(0, teamSize);
         currentMatchPlayers.red = shuffledPlaying.slice(teamSize, teamSize * 2);
-        previousExcluded = players.filter(p => !playing.includes(p));
+        
+        let randomExcluded = active.filter(p => !playing.includes(p));
+        previousExcluded = randomExcluded;
+
+        let allSpectators = fixedSpectators.concat(randomExcluded);
 
         document.getElementById('blueTeam').innerHTML = currentMatchPlayers.blue.map(n => `<li>${n}</li>`).join('');
         document.getElementById('redTeam').innerHTML = currentMatchPlayers.red.map(n => `<li>${n}</li>`).join('');
-        document.getElementById('excludedPlayers').innerText = previousExcluded.length > 0 ? "👀 観戦: " + previousExcluded.join(" , ") : "";
+        document.getElementById('excludedPlayers').innerText = allSpectators.length > 0 ? "👀 観戦: " + allSpectators.join(" , ") : "";
         
         document.getElementById('recordControl').classList.remove('hidden');
         return true;
@@ -515,7 +561,8 @@
         let text = "【チーム分け】\n";
         if(!document.getElementById('teamResultArea').classList.contains('hidden')) {
             text += `🟦 青: ${currentMatchPlayers.blue.join('、')}\n🟥 赤: ${currentMatchPlayers.red.join('、')}\n`;
-            if(previousExcluded.length > 0) text += `👀 観戦: ${previousExcluded.join('、')}\n`;
+            const specText = document.getElementById('excludedPlayers').innerText;
+            if(specText) text += `${specText}\n`;
         }
         if(!document.getElementById('mapResultArea').classList.contains('hidden')) {
             text += `🗺️ マップ: ${document.getElementById('selectedMap').innerText}`;
