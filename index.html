@@ -21,12 +21,16 @@
 
         button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
-        .player-inputs { display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; text-align: left; }
-        .input-group { display: flex; align-items: center; gap: 5px; }
-        .input-group input[type="text"] { flex-grow: 1; padding: 8px; font-size: 16px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
-        .spec-label { display: flex; align-items: center; font-size: 12px; cursor: pointer; white-space: nowrap; background: #eee; padding: 6px 8px; border-radius: 5px; user-select: none; }
-        .spec-label input { margin-right: 3px; }
-        .remove-btn { background-color: #ff6b6b; color: white; border: none; padding: 8px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+        /* プレイヤー入力エリア：2列配置 */
+        .player-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 15px; text-align: left; }
+        .input-group { display: flex; align-items: center; gap: 4px; }
+        .input-group input[type="text"] { flex-grow: 1; min-width: 0; padding: 8px 6px; font-size: 15px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        
+        /* 目のマークのみの観戦ラベル */
+        .spec-label { display: flex; align-items: center; justify-content: center; font-size: 14px; cursor: pointer; white-space: nowrap; background: #eee; padding: 6px; border-radius: 5px; user-select: none; }
+        .spec-label input { margin-right: 2px; width: 14px; height: 14px; }
+        
+        .remove-btn { background-color: #ff6b6b; color: white; border: none; padding: 8px; border-radius: 5px; cursor: pointer; font-size: 12px; flex-shrink: 0; }
         .add-btn { background-color: #4CAF50; color: white; border: none; padding: 10px; font-size: 14px; border-radius: 5px; cursor: pointer; margin-bottom: 20px; font-weight: bold; width: 100%; }
         
         details.settings-area { margin-bottom: 20px; text-align: left; background: #f9f9f9; padding: 12px; border-radius: 5px; border: 1px solid #ddd; }
@@ -113,32 +117,32 @@
         <div id="playerList" class="player-inputs">
             <div class="input-group">
                 <input type="text" class="playerName" placeholder="1">
-                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <label class="spec-label" title="確定観戦"><input type="checkbox" class="isSpectator">👀</label>
                 <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
             </div>
             <div class="input-group">
                 <input type="text" class="playerName" placeholder="2">
-                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <label class="spec-label" title="確定観戦"><input type="checkbox" class="isSpectator">👀</label>
                 <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
             </div>
             <div class="input-group">
                 <input type="text" class="playerName" placeholder="3">
-                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <label class="spec-label" title="確定観戦"><input type="checkbox" class="isSpectator">👀</label>
                 <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
             </div>
             <div class="input-group">
                 <input type="text" class="playerName" placeholder="4">
-                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <label class="spec-label" title="確定観戦"><input type="checkbox" class="isSpectator">👀</label>
                 <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
             </div>
             <div class="input-group">
                 <input type="text" class="playerName" placeholder="5">
-                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <label class="spec-label" title="確定観戦"><input type="checkbox" class="isSpectator">👀</label>
                 <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
             </div>
             <div class="input-group">
                 <input type="text" class="playerName" placeholder="6">
-                <label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label>
+                <label class="spec-label" title="確定観戦"><input type="checkbox" class="isSpectator">👀</label>
                 <button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>
             </div>
         </div>
@@ -435,7 +439,7 @@
     function addPlayerInput() {
         const div = document.createElement('div');
         div.className = 'input-group';
-        div.innerHTML = `<input type="text" class="playerName" value=""><label class="spec-label"><input type="checkbox" class="isSpectator">👀 観戦</label><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>`;
+        div.innerHTML = `<input type="text" class="playerName" value=""><label class="spec-label" title="確定観戦"><input type="checkbox" class="isSpectator">👀</label><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>`;
         document.getElementById('playerList').appendChild(div);
         updatePlayerPlaceholders();
     }
