@@ -11,6 +11,12 @@
         .header-wrapper { display: flex; align-items: center; justify-content: center; position: relative; margin-bottom: 10px; }
         .header-wrapper h1 { margin: 0; font-size: 22px; color: #333; }
         .btn-patch-icon { position: absolute; right: 0; background: none; border: none; font-size: 24px; cursor: pointer; transition: 0.2s; padding: 5px; }
+        .btn-reset-icon { position: absolute; left: 0; background: none; border: none; font-size: 24px; cursor: pointer; transition: 0.2s; padding: 5px; }
+        .btn-reset-icon:active { transform: scale(0.9); }
+        .reset-confirm-actions { display: flex; gap: 10px; margin-top: 18px; }
+        .btn-reset-yes, .btn-reset-no { flex: 1; border: none; border-radius: 5px; padding: 12px; font-size: 15px; font-weight: bold; cursor: pointer; }
+        .btn-reset-yes { background: #ff6b6b; color: #fff; }
+        .btn-reset-no { background: #777; color: #fff; }
 
         /* タブのデザイン */
         .tab-menu { display: flex; border-bottom: 2px solid #ddd; margin-bottom: 20px; }
@@ -102,6 +108,7 @@
 
 <div class="container">
     <div class="header-wrapper">
+        <button type="button" class="btn-reset-icon" title="入力・抽選内容をリセット" aria-label="入力・抽選内容をリセット" onclick="openResetConfirm()">🧽</button>
         <h1>コンパスカスタム用</h1>
         <button type="button" class="btn-patch-icon" onclick="openPatchNotes()">📄</button>
     </div>
@@ -282,6 +289,23 @@
     </div>
 </div>
 
+<div id="resetConfirmModal" class="modal-overlay" onclick="closeResetConfirm(event)">
+    <div class="modal-content" onclick="event.stopPropagation()" style="max-width: 360px;">
+        <div class="modal-header">
+            <h2 style="font-size: 18px; margin: 0;">🧽 リセットします</h2>
+            <button type="button" class="close-modal" onclick="closeResetConfirm()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p>プレイヤー名・自由枠マップ・現在の抽選結果をリセットします。</p>
+            <p style="font-size: 13px; color: #666;">登録済みの戦績・試合履歴・Discord設定は残ります。</p>
+            <div class="reset-confirm-actions">
+                <button type="button" class="btn-reset-yes" onclick="confirmReset()">はい</button>
+                <button type="button" class="btn-reset-no" onclick="closeResetConfirm()">いいえ</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
     let previousExcluded = [];
     let currentMatchPlayers = { blue: [], red: [] };
@@ -303,6 +327,11 @@
         playerList.addEventListener('input', savePlayerInputs);
         playerList.addEventListener('change', savePlayerInputs);
 
+        restoreCustomMaps();
+        const customMapList = document.getElementById('customMapList');
+        customMapList.addEventListener('input', saveCustomMaps);
+        customMapList.addEventListener('change', saveCustomMaps);
+
         updatePlayerPlaceholders();
         restoreCurrentMatch();
         renderStats();
@@ -315,6 +344,60 @@
             spectator: group.querySelector('.isSpectator').checked
         }));
         localStorage.setItem('compassPlayerInputs', JSON.stringify(players));
+    }
+
+    // 自由枠マップを保存・復元する。
+    function saveCustomMaps() {
+        const maps = Array.from(document.querySelectorAll('#customMapList .custom-map-row')).map(row => ({
+            name: row.querySelector('.custom-map-input').value,
+            checked: row.querySelector('input[type="checkbox"]').checked
+        }));
+        localStorage.setItem('compassCustomMaps', JSON.stringify(maps));
+    }
+
+    function restoreCustomMaps() {
+        const raw = localStorage.getItem('compassCustomMaps');
+        if (!raw) return;
+        try {
+            const maps = JSON.parse(raw);
+            if (!Array.isArray(maps)) return;
+            const list = document.getElementById('customMapList');
+            list.innerHTML = '';
+            maps.forEach(map => list.appendChild(createCustomMapRow(map)));
+        } catch (error) {
+            console.error('自由枠マップを復元できませんでした:', error);
+        }
+    }
+
+    function createCustomMapRow(map = {}) {
+        const row = document.createElement('div');
+        row.className = 'custom-map-row';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = map.checked !== false;
+        checkbox.style.cssText = 'width:18px;height:18px;margin-right:8px;';
+
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.className = 'custom-map-input';
+        nameInput.placeholder = '自由枠マップ';
+        nameInput.value = typeof map.name === 'string' ? map.name : '';
+        nameInput.style.cssText = 'flex:1;padding:5px;';
+
+        const removeButton = document.createElement('button');
+        removeButton.type = 'button';
+        removeButton.textContent = '✕';
+        removeButton.style.marginLeft = '5px';
+        removeButton.onclick = () => removeCustomMap(removeButton);
+
+        row.append(checkbox, nameInput, removeButton);
+        return row;
+    }
+
+    function removeCustomMap(button) {
+        button.parentElement.remove();
+        saveCustomMaps();
     }
 
     // 保存済みの人数・名前・観戦チェックを復元する。
@@ -485,7 +568,7 @@
         control.classList.remove('hidden');
         if (currentMatchConfirmed) {
             confirmButton.classList.add('hidden');
-            status.innerText = '✅ チーム確定済み：戦績に保存されています。勝敗は「戦績」タブから編集できます。';
+            status.innerText = 'チーム確定済';
         } else {
             confirmButton.classList.remove('hidden');
             status.innerText = '確定すると、勝敗未設定の状態で戦績に保存されます。';
@@ -738,6 +821,46 @@
         document.getElementById('mapResultArea').classList.add('hidden');
         document.getElementById('recordControl').classList.add('hidden');
         document.getElementById('resultArea').classList.add('hidden');
+        document.getElementById('copyBtn').classList.add('hidden');
+        document.getElementById('sendDiscordBtn').classList.add('hidden');
+    }
+
+    function openResetConfirm() {
+        document.getElementById('resetConfirmModal').style.display = 'flex';
+    }
+
+    function closeResetConfirm(event) {
+        if (event && event.target && event.currentTarget && event.target !== event.currentTarget) return;
+        document.getElementById('resetConfirmModal').style.display = 'none';
+    }
+
+    function confirmReset() {
+        // プレイヤー入力欄を初期状態の6枠に戻す。
+        const playerList = document.getElementById('playerList');
+        playerList.innerHTML = '';
+        for (let i = 0; i < 6; i++) {
+            const group = document.createElement('div');
+            group.className = 'input-group';
+            group.innerHTML = `<input type="text" class="playerName" placeholder="${i + 1}"><label class="spec-label" title="確定観戦"><input type="checkbox" class="isSpectator">👀</label><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>`;
+            playerList.appendChild(group);
+        }
+        updatePlayerPlaceholders();
+        savePlayerInputs();
+
+        // 追加した自由枠マップをすべて削除する。
+        document.getElementById('customMapList').innerHTML = '';
+        localStorage.removeItem('compassCustomMaps');
+
+        // 通常マップのチェック状態もHTML初期設定に戻す。
+        document.querySelectorAll('.normal-map-checkbox').forEach(checkbox => {
+            checkbox.checked = checkbox.defaultChecked;
+        });
+
+        // 現在表示中のチーム分け・マップ抽選をリセットする。
+        resetCurrentMatchDisplay();
+        document.getElementById('errorMessage').style.display = 'none';
+        document.getElementById('errorMessage').innerText = '';
+        closeResetConfirm();
     }
 
     function removePlayerInput(btn) {
@@ -794,11 +917,6 @@
             document.getElementById('errorMessage').innerText = `⚠️ 抽選対象のプレイヤーが最低${teamSize * 2}人必要です（確定観戦を除く）`;
             document.getElementById('errorMessage').style.display = 'block';
             return false;
-        }
-
-        if (currentMatchHasTeams && !currentMatchConfirmed) {
-            const proceed = confirm('まだチーム確定していない抽選結果があります。新しい抽選を行うと、現在の未確定チームは破棄されます。続行しますか？');
-            if (!proceed) return false;
         }
 
         const pool = shuffleArray(active);
@@ -880,10 +998,8 @@
     }
 
     function addCustomMap() {
-        const div = document.createElement('div');
-        div.className = 'custom-map-row';
-        div.innerHTML = `<input type="checkbox" checked style="width:18px;height:18px;margin-right:8px;"><input type="text" class="custom-map-input" placeholder="自由枠マップ" style="flex:1;padding:5px;"><button type="button" onclick="this.parentNode.remove()" style="margin-left:5px;">✕</button>`;
-        document.getElementById('customMapList').appendChild(div);
+        document.getElementById('customMapList').appendChild(createCustomMapRow({ name: '', checked: true }));
+        saveCustomMaps();
     }
 
     function toggleAllMaps(state) {
