@@ -184,6 +184,7 @@
                 <label><input type="checkbox" class="map-checkbox normal-map-checkbox" value="バリバリ！てげてげモーターウェイ" checked>バリバリ！てげてげモーターウェイ</label>
                 <label><input type="checkbox" class="map-checkbox normal-map-checkbox" value="いこっさ！ダイダイダイナソー博物館" checked>いこっさ！ダイダイダイナソー博物館</label>
                 <label><input type="checkbox" class="map-checkbox normal-map-checkbox" value="ジャンジャン麻雀の間" checked>ジャンジャン麻雀の間</label>
+                <label><input type="checkbox" class="map-checkbox normal-map-checkbox" value="ぼちぼちボッチ墓地(毒)" checked>ぼちぼちボッチ墓地(毒)</label>
                 <label><input type="checkbox" class="map-checkbox normal-map-checkbox" value="【ストヘス区】急襲戦闘区域">【ストヘス区】急襲戦闘区域</label>
             </div>
             
@@ -295,10 +296,76 @@
     window.onload = function() {
         const savedUrl = localStorage.getItem('compassWebhookUrl');
         if (savedUrl) document.getElementById('webhookUrl').value = savedUrl;
+
+        // プレイヤー名・観戦設定を復元し、入力変更時に自動保存する。
+        restorePlayerInputs();
+        const playerList = document.getElementById('playerList');
+        playerList.addEventListener('input', savePlayerInputs);
+        playerList.addEventListener('change', savePlayerInputs);
+
         updatePlayerPlaceholders();
         restoreCurrentMatch();
         renderStats();
     };
+
+    // プレイヤー入力欄の内容を、このブラウザのlocalStorageに保存する。
+    function savePlayerInputs() {
+        const players = Array.from(document.querySelectorAll('#playerList .input-group')).map(group => ({
+            name: group.querySelector('.playerName').value,
+            spectator: group.querySelector('.isSpectator').checked
+        }));
+        localStorage.setItem('compassPlayerInputs', JSON.stringify(players));
+    }
+
+    // 保存済みの人数・名前・観戦チェックを復元する。
+    function restorePlayerInputs() {
+        const raw = localStorage.getItem('compassPlayerInputs');
+        if (!raw) return; // 初回利用時はHTMLにある初期6枠をそのまま使う。
+
+        try {
+            const savedPlayers = JSON.parse(raw);
+            if (!Array.isArray(savedPlayers)) return;
+
+            const playerList = document.getElementById('playerList');
+            playerList.innerHTML = '';
+            const count = Math.max(4, savedPlayers.length);
+
+            for (let i = 0; i < count; i++) {
+                const saved = savedPlayers[i] || {};
+                const group = document.createElement('div');
+                group.className = 'input-group';
+
+                const nameInput = document.createElement('input');
+                nameInput.type = 'text';
+                nameInput.className = 'playerName';
+                nameInput.value = typeof saved.name === 'string' ? saved.name : '';
+
+                const label = document.createElement('label');
+                label.className = 'spec-label';
+                label.title = '確定観戦';
+                const spectatorInput = document.createElement('input');
+                spectatorInput.type = 'checkbox';
+                spectatorInput.className = 'isSpectator';
+                spectatorInput.checked = Boolean(saved.spectator);
+                label.appendChild(spectatorInput);
+                label.appendChild(document.createTextNode('👀'));
+
+                const removeButton = document.createElement('button');
+                removeButton.type = 'button';
+                removeButton.className = 'remove-btn';
+                removeButton.textContent = '✕';
+                removeButton.onclick = function() { removePlayerInput(removeButton); };
+
+                group.appendChild(nameInput);
+                group.appendChild(label);
+                group.appendChild(removeButton);
+                playerList.appendChild(group);
+            }
+            updatePlayerPlaceholders();
+        } catch (error) {
+            console.error('プレイヤー入力を復元できませんでした:', error);
+        }
+    }
 
     function switchTab(tab) {
         document.getElementById('contentMatch').classList.toggle('hidden', tab !== 'match');
@@ -677,6 +744,7 @@
         if (document.querySelectorAll('.input-group').length <= 4) return;
         btn.parentNode.remove();
         updatePlayerPlaceholders();
+        savePlayerInputs();
     }
 
     function addPlayerInput() {
@@ -685,6 +753,7 @@
         div.innerHTML = `<input type="text" class="playerName" value=""><label class="spec-label" title="確定観戦"><input type="checkbox" class="isSpectator">👀</label><button type="button" class="remove-btn" onclick="removePlayerInput(this)">✕</button>`;
         document.getElementById('playerList').appendChild(div);
         updatePlayerPlaceholders();
+        savePlayerInputs();
     }
 
     function updatePlayerPlaceholders() {
