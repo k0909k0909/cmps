@@ -77,6 +77,14 @@
         .history-item:last-child { border-bottom: none; }
         .btn-undo { position: absolute; right: 0; top: 10px; background-color: #ff6b6b; color: white; border: none; padding: 5px 10px; border-radius: 3px; cursor: pointer; font-size: 12px; font-weight: bold; }
         .btn-undo:hover { background-color: #e05e5e; }
+        .history-item { padding-right: 88px; }
+        .history-actions { position: absolute; right: 0; top: 10px; width: 76px; display: flex; flex-direction: column; gap: 5px; }
+        .btn-edit, .btn-undo { position: static; width: 100%; box-sizing: border-box; padding: 6px 4px; font-size: 12px; }
+        .btn-edit { background-color: #008CBA; color: white; border: none; border-radius: 3px; cursor: pointer; font-weight: bold; }
+        .btn-edit:hover { background-color: #0079a1; }
+        .team-confirm-control { margin-top: 12px; }
+        .team-confirm-status { color: #2e8b57; font-size: 13px; font-weight: bold; margin: 8px 0 0; }
+        .edit-match-summary { white-space: pre-wrap; line-height: 1.7; background: #f7f7f7; padding: 10px; border-radius: 5px; }
 
         .custom-map-area { margin-top: 15px; padding-top: 15px; border-top: 1px dashed #ccc; }
         .custom-map-row { display: flex; align-items: center; margin-bottom: 8px; }
@@ -208,9 +216,9 @@
                         <ul id="redTeam"></ul>
                     </div>
                 </div>
-                <div id="recordControl" class="win-record-buttons hidden">
-                    <button class="btn-win-blue" onclick="recordWin('blue', this)">🟦 勝ち</button>
-                    <button class="btn-win-red" onclick="recordWin('red', this)">🟥 勝ち</button>
+                <div id="recordControl" class="team-confirm-control hidden">
+                    <button type="button" id="confirmTeamBtn" class="btn-main" onclick="confirmTeam()">✅ チーム確定</button>
+                    <p id="teamConfirmStatus" class="team-confirm-status">確定すると、勝敗未設定の状態で戦績に保存されます。</p>
                 </div>
                 <p id="excludedPlayers" style="font-size: 13px; color: #666; font-weight: bold;"></p>
             </div>
@@ -255,15 +263,40 @@
     </div>
 </div>
 
+<div id="matchEditModal" class="modal-overlay" onclick="closeMatchEditor(event)">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <h2>✏️ 戦績の編集</h2>
+            <button type="button" class="close-modal" onclick="closeMatchEditor()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p id="editMatchSummary" class="edit-match-summary"></p>
+            <p style="font-weight: bold; margin-top: 15px;">勝敗を選択してください</p>
+            <div class="win-record-buttons">
+                <button type="button" class="btn-win-blue" onclick="saveMatchWinner('blue')">🟦 青チームの勝ち</button>
+                <button type="button" class="btn-win-red" onclick="saveMatchWinner('red')">🟥 赤チームの勝ち</button>
+            </div>
+            <button type="button" class="btn-gray" onclick="saveMatchWinner(null)">勝敗を未設定に戻す</button>
+        </div>
+    </div>
+</div>
+
 <script>
     let previousExcluded = [];
     let currentMatchPlayers = { blue: [], red: [] };
+    let currentMatchSpectators = [];
+    let currentMatchMap = '';
+    let currentMatchHasTeams = false;
+    let currentMatchConfirmed = false;
+    let currentMatchHistoryId = null;
+    let editingMatchIndex = null;
     let currentSort = { key: 'win', desc: true };
 
     window.onload = function() {
         const savedUrl = localStorage.getItem('compassWebhookUrl');
-        if(savedUrl) document.getElementById('webhookUrl').value = savedUrl;
+        if (savedUrl) document.getElementById('webhookUrl').value = savedUrl;
         updatePlayerPlaceholders();
+        restoreCurrentMatch();
         renderStats();
     };
 
@@ -272,70 +305,235 @@
         document.getElementById('contentStats').classList.toggle('hidden', tab !== 'stats');
         document.getElementById('tabMatch').classList.toggle('active', tab === 'match');
         document.getElementById('tabStats').classList.toggle('active', tab === 'stats');
-        if(tab === 'stats') renderStats();
+        if (tab === 'stats') renderStats();
     }
 
     function getStats() {
-        return JSON.parse(localStorage.getItem('compassPlayerStats') || '{}');
+        try {
+            const parsed = JSON.parse(localStorage.getItem('compassPlayerStats') || '{}');
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        } catch (error) {
+            console.error('戦績データを読み込めませんでした:', error);
+            return {};
+        }
     }
 
     function getHistory() {
-        return JSON.parse(localStorage.getItem('compassMatchHistory') || '[]');
+        try {
+            const parsed = JSON.parse(localStorage.getItem('compassMatchHistory') || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (error) {
+            console.error('試合履歴を読み込めませんでした:', error);
+            return [];
+        }
     }
 
-    function recordWin(winner, btn) {
-        const stats = getStats();
-        const winningTeam = winner === 'blue' ? currentMatchPlayers.blue : currentMatchPlayers.red;
-        const losingTeam = winner === 'blue' ? currentMatchPlayers.red : currentMatchPlayers.blue;
-
-        winningTeam.forEach(name => {
-            if(!stats[name]) stats[name] = { win: 0, loss: 0 };
-            stats[name].win++;
-        });
-        losingTeam.forEach(name => {
-            if(!stats[name]) stats[name] = { win: 0, loss: 0 };
-            stats[name].loss++;
-        });
-        localStorage.setItem('compassPlayerStats', JSON.stringify(stats));
-
-        const history = getHistory();
-        history.push({
+    function saveCurrentMatch() {
+        const saved = {
             blue: currentMatchPlayers.blue,
             red: currentMatchPlayers.red,
-            winner: winner
-        });
-        localStorage.setItem('compassMatchHistory', JSON.stringify(history));
+            spectators: currentMatchSpectators,
+            map: currentMatchMap,
+            hasTeams: currentMatchHasTeams,
+            confirmed: currentMatchConfirmed,
+            historyId: currentMatchHistoryId,
+            previousExcluded: previousExcluded
+        };
+        localStorage.setItem('compassCurrentMatch', JSON.stringify(saved));
+    }
 
-        const originalText = btn.innerText;
-        btn.innerText = "✅ 記録";
-        setTimeout(() => { btn.innerText = originalText; }, 1000);
+    function restoreCurrentMatch() {
+        try {
+            const raw = localStorage.getItem('compassCurrentMatch');
+            if (!raw) return;
+            const saved = JSON.parse(raw);
+            if (!saved || typeof saved !== 'object') return;
+
+            currentMatchPlayers = {
+                blue: Array.isArray(saved.blue) ? saved.blue : [],
+                red: Array.isArray(saved.red) ? saved.red : []
+            };
+            currentMatchSpectators = Array.isArray(saved.spectators) ? saved.spectators : [];
+            currentMatchMap = typeof saved.map === 'string' ? saved.map : '';
+            currentMatchHasTeams = Boolean(saved.hasTeams && currentMatchPlayers.blue.length + currentMatchPlayers.red.length > 0);
+            currentMatchHistoryId = saved.historyId || null;
+            previousExcluded = Array.isArray(saved.previousExcluded) ? saved.previousExcluded : [];
+
+            // 履歴側が削除されていた場合は、再度チーム確定できる状態に戻す。
+            const history = getHistory();
+            currentMatchConfirmed = Boolean(saved.confirmed);
+            if (currentMatchConfirmed && currentMatchHistoryId && !history.some(match => match && match.id === currentMatchHistoryId)) {
+                currentMatchConfirmed = false;
+                currentMatchHistoryId = null;
+            }
+
+            if (currentMatchHasTeams) {
+                renderTeamLists();
+                document.getElementById('excludedPlayers').innerText = currentMatchSpectators.length > 0
+                    ? '👀 観戦: ' + currentMatchSpectators.join(' , ')
+                    : '';
+                document.getElementById('teamResultArea').classList.remove('hidden');
+                updateTeamConfirmationUI();
+            }
+
+            if (currentMatchMap) {
+                document.getElementById('selectedMap').innerText = currentMatchMap;
+                document.getElementById('mapResultArea').classList.remove('hidden');
+            }
+
+            if (currentMatchHasTeams || currentMatchMap) updateDisplay();
+            if (!currentMatchConfirmed && currentMatchHasTeams) saveCurrentMatch();
+        } catch (error) {
+            console.error('前回の抽選結果を復元できませんでした:', error);
+        }
+    }
+
+    function renderTeamLists() {
+        const blueList = document.getElementById('blueTeam');
+        const redList = document.getElementById('redTeam');
+        blueList.innerHTML = '';
+        redList.innerHTML = '';
+
+        currentMatchPlayers.blue.forEach(name => {
+            const li = document.createElement('li');
+            li.textContent = name;
+            blueList.appendChild(li);
+        });
+        currentMatchPlayers.red.forEach(name => {
+            const li = document.createElement('li');
+            li.textContent = name;
+            redList.appendChild(li);
+        });
+    }
+
+    function updateTeamConfirmationUI() {
+        const control = document.getElementById('recordControl');
+        const confirmButton = document.getElementById('confirmTeamBtn');
+        const status = document.getElementById('teamConfirmStatus');
+        if (!currentMatchHasTeams) {
+            control.classList.add('hidden');
+            return;
+        }
+
+        control.classList.remove('hidden');
+        if (currentMatchConfirmed) {
+            confirmButton.classList.add('hidden');
+            status.innerText = '✅ チーム確定済み：戦績に保存されています。勝敗は「戦績」タブから編集できます。';
+        } else {
+            confirmButton.classList.remove('hidden');
+            status.innerText = '確定すると、勝敗未設定の状態で戦績に保存されます。';
+        }
+    }
+
+    function confirmTeam() {
+        if (!currentMatchHasTeams) {
+            alert('先にチーム分けを行ってください。');
+            return;
+        }
+        if (currentMatchConfirmed) {
+            alert('このチーム分けはすでに確定されています。');
+            return;
+        }
+
+        const history = getHistory();
+        const matchId = 'match-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+        history.push({
+            id: matchId,
+            blue: [...currentMatchPlayers.blue],
+            red: [...currentMatchPlayers.red],
+            spectators: [...currentMatchSpectators],
+            map: currentMatchMap,
+            winner: null,
+            createdAt: new Date().toISOString()
+        });
+
+        localStorage.setItem('compassMatchHistory', JSON.stringify(history));
+        currentMatchConfirmed = true;
+        currentMatchHistoryId = matchId;
+        saveCurrentMatch();
+        updateTeamConfirmationUI();
+        renderStats();
+        alert('チーム分けを戦績に保存しました。勝敗は試合後に戦績画面から編集してください。');
+    }
+
+    // 既存の勝敗付き履歴にも対応し、勝敗の変更・未設定化に合わせて集計を調整する。
+    function adjustStatsForMatch(stats, match, amount) {
+        if (!match || (match.winner !== 'blue' && match.winner !== 'red')) return;
+        const blue = Array.isArray(match.blue) ? match.blue : [];
+        const red = Array.isArray(match.red) ? match.red : [];
+        const winningTeam = match.winner === 'blue' ? blue : red;
+        const losingTeam = match.winner === 'blue' ? red : blue;
+
+        winningTeam.forEach(name => {
+            if (!stats[name]) stats[name] = { win: 0, loss: 0 };
+            stats[name].win = Math.max(0, (Number(stats[name].win) || 0) + amount);
+        });
+        losingTeam.forEach(name => {
+            if (!stats[name]) stats[name] = { win: 0, loss: 0 };
+            stats[name].loss = Math.max(0, (Number(stats[name].loss) || 0) + amount);
+        });
     }
 
     function deleteMatchHistory(index) {
-        if(!confirm("取り消してもよいですか？")) return;
+        if (!confirm('この試合履歴を取り消してもよいですか？')) return;
 
         const history = getHistory();
         const stats = getStats();
-        
         if (index < 0 || index >= history.length) return;
 
         const match = history[index];
-        const winningTeam = match.winner === 'blue' ? match.blue : match.red;
-        const losingTeam = match.winner === 'blue' ? match.red : match.blue;
-
-        winningTeam.forEach(name => {
-            if(stats[name] && stats[name].win > 0) stats[name].win--;
-        });
-        losingTeam.forEach(name => {
-            if(stats[name] && stats[name].loss > 0) stats[name].loss--;
-        });
-
+        adjustStatsForMatch(stats, match, -1);
         history.splice(index, 1);
 
         localStorage.setItem('compassPlayerStats', JSON.stringify(stats));
         localStorage.setItem('compassMatchHistory', JSON.stringify(history));
-        
+
+        if (match && match.id && match.id === currentMatchHistoryId) {
+            currentMatchConfirmed = false;
+            currentMatchHistoryId = null;
+            saveCurrentMatch();
+            updateTeamConfirmationUI();
+        }
         renderStats();
+    }
+
+    function openMatchEditor(index) {
+        const history = getHistory();
+        if (index < 0 || index >= history.length) return;
+        const match = history[index];
+        editingMatchIndex = index;
+        const blue = Array.isArray(match.blue) ? match.blue : [];
+        const red = Array.isArray(match.red) ? match.red : [];
+        const winnerText = match.winner === 'blue' ? '青チームの勝ち' : match.winner === 'red' ? '赤チームの勝ち' : '未設定';
+        document.getElementById('editMatchSummary').innerText =
+            '🟦 青: ' + blue.join('、') + '\n' +
+            '🟥 赤: ' + red.join('、') + '\n' +
+            '現在の勝敗: ' + winnerText;
+        document.getElementById('matchEditModal').style.display = 'flex';
+    }
+
+    function saveMatchWinner(winner) {
+        if (winner !== null && winner !== 'blue' && winner !== 'red') return;
+        const history = getHistory();
+        if (editingMatchIndex === null || editingMatchIndex < 0 || editingMatchIndex >= history.length) return;
+
+        const stats = getStats();
+        const match = history[editingMatchIndex];
+        // 以前の勝敗分を集計から戻してから、新しい勝敗を反映する。
+        adjustStatsForMatch(stats, match, -1);
+        match.winner = winner;
+        adjustStatsForMatch(stats, match, 1);
+
+        localStorage.setItem('compassPlayerStats', JSON.stringify(stats));
+        localStorage.setItem('compassMatchHistory', JSON.stringify(history));
+        closeMatchEditor();
+        renderStats();
+    }
+
+    function closeMatchEditor(event) {
+        if (event && event.target && event.currentTarget && event.target !== event.currentTarget) return;
+        document.getElementById('matchEditModal').style.display = 'none';
+        editingMatchIndex = null;
     }
 
     function setSort(key) {
@@ -352,48 +550,48 @@
         const stats = getStats();
         const tbody = document.getElementById('statsTableBody');
         tbody.innerHTML = '';
-        
+
         let statsArray = Object.keys(stats).map(name => {
-            const p = stats[name];
-            const total = p.win + p.loss;
-            const rate = total === 0 ? 0 : (p.win / total) * 100;
-            return {
-                name: name,
-                win: p.win,
-                loss: p.loss,
-                rate: rate,
-                displayRate: rate.toFixed(1)
-            };
+            const p = stats[name] || {};
+            const win = Number(p.win) || 0;
+            const loss = Number(p.loss) || 0;
+            const total = win + loss;
+            const rate = total === 0 ? 0 : (win / total) * 100;
+            return { name, win, loss, rate, displayRate: rate.toFixed(1) };
         });
 
         statsArray.sort((a, b) => {
-            let valA = a[currentSort.key];
-            let valB = b[currentSort.key];
-
+            const valA = a[currentSort.key];
+            const valB = b[currentSort.key];
             if (currentSort.key === 'name') {
                 return currentSort.desc ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name);
             }
-
             if (valA < valB) return currentSort.desc ? 1 : -1;
             if (valA > valB) return currentSort.desc ? -1 : 1;
             return 0;
         });
 
-        document.getElementById('th-name').innerText = "名前" + (currentSort.key === 'name' ? (currentSort.desc ? " ▼" : " ▲") : "");
-        document.getElementById('th-win').innerText = "勝" + (currentSort.key === 'win' ? (currentSort.desc ? " ▼" : " ▲") : "");
-        document.getElementById('th-loss').innerText = "負" + (currentSort.key === 'loss' ? (currentSort.desc ? " ▼" : " ▲") : "");
-        document.getElementById('th-rate').innerText = "勝率" + (currentSort.key === 'rate' ? (currentSort.desc ? " ▼" : " ▲") : "");
+        document.getElementById('th-name').innerText = '名前' + (currentSort.key === 'name' ? (currentSort.desc ? ' ▼' : ' ▲') : '');
+        document.getElementById('th-win').innerText = '勝' + (currentSort.key === 'win' ? (currentSort.desc ? ' ▼' : ' ▲') : '');
+        document.getElementById('th-loss').innerText = '負' + (currentSort.key === 'loss' ? (currentSort.desc ? ' ▼' : ' ▲') : '');
+        document.getElementById('th-rate').innerText = '勝率' + (currentSort.key === 'rate' ? (currentSort.desc ? ' ▼' : ' ▲') : '');
 
-        if(statsArray.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4">データがありません</td></tr>';
+        if (statsArray.length === 0) {
+            const row = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = 4;
+            cell.textContent = 'データがありません';
+            row.appendChild(cell);
+            tbody.appendChild(row);
         } else {
             statsArray.forEach(p => {
-                tbody.innerHTML += `<tr>
-                    <td>${p.name}</td>
-                    <td>${p.win}</td>
-                    <td>${p.loss}</td>
-                    <td>${p.displayRate}%</td>
-                </tr>`;
+                const row = document.createElement('tr');
+                [p.name, p.win, p.loss, p.displayRate + '%'].forEach(value => {
+                    const cell = document.createElement('td');
+                    cell.textContent = value;
+                    row.appendChild(cell);
+                });
+                tbody.appendChild(row);
             });
         }
 
@@ -401,33 +599,78 @@
         const historyList = document.getElementById('matchHistoryList');
         historyList.innerHTML = '';
 
-        if(history.length === 0) {
-            historyList.innerHTML = '<div style="text-align:center; color:#999; padding: 10px;">履歴がありません</div>';
+        if (history.length === 0) {
+            const empty = document.createElement('div');
+            empty.style.cssText = 'text-align:center; color:#999; padding:10px;';
+            empty.textContent = '履歴がありません';
+            historyList.appendChild(empty);
         } else {
             [...history].reverse().forEach((match, reversedIndex) => {
                 const originalIndex = history.length - 1 - reversedIndex;
-                const winIcon = match.winner === 'blue' ? '🟦 青' : '🟥 赤';
-                const blueText = match.blue.join('、');
-                const redText = match.red.join('、');
+                const blue = Array.isArray(match.blue) ? match.blue : [];
+                const red = Array.isArray(match.red) ? match.red : [];
+                const winnerText = match.winner === 'blue' ? '🟦 青チーム勝利' : match.winner === 'red' ? '🟥 赤チーム勝利' : '⏳ 勝敗未設定';
 
-                historyList.innerHTML += `
-                    <div class="history-item">
-                        <button class="btn-undo" onclick="deleteMatchHistory(${originalIndex})">取消</button>
-                        <b>👑 勝者: ${winIcon}</b><br>
-                        🟦 ${blueText}<br>
-                        🟥 ${redText}
-                    </div>
-                `;
+                const item = document.createElement('div');
+                item.className = 'history-item';
+
+                const actions = document.createElement('div');
+                actions.className = 'history-actions';
+                const editButton = document.createElement('button');
+                editButton.type = 'button';
+                editButton.className = 'btn-edit';
+                editButton.textContent = '編集';
+                editButton.onclick = () => openMatchEditor(originalIndex);
+                const deleteButton = document.createElement('button');
+                deleteButton.type = 'button';
+                deleteButton.className = 'btn-undo';
+                deleteButton.textContent = '取消';
+                deleteButton.onclick = () => deleteMatchHistory(originalIndex);
+                actions.append(editButton, deleteButton);
+
+                const winner = document.createElement('b');
+                winner.textContent = winnerText;
+                const blueLine = document.createElement('div');
+                blueLine.textContent = '🟦 ' + blue.join('、');
+                const redLine = document.createElement('div');
+                redLine.textContent = '🟥 ' + red.join('、');
+                item.append(actions, winner, document.createElement('br'), blueLine, redLine);
+                if (match.map) {
+                    const mapLine = document.createElement('div');
+                    mapLine.textContent = '🗺️ マップ: ' + match.map;
+                    item.appendChild(mapLine);
+                }
+                historyList.appendChild(item);
             });
         }
     }
 
     function clearStats() {
-        if(confirm("全てのデータを取り消してもよいですか？")) {
+        if (confirm('全てのデータを取り消してもよいですか？')) {
             localStorage.removeItem('compassPlayerStats');
             localStorage.removeItem('compassMatchHistory');
+            resetCurrentMatchDisplay();
             renderStats();
         }
+    }
+
+    function resetCurrentMatchDisplay() {
+        currentMatchPlayers = { blue: [], red: [] };
+        currentMatchSpectators = [];
+        currentMatchMap = '';
+        currentMatchHasTeams = false;
+        currentMatchConfirmed = false;
+        currentMatchHistoryId = null;
+        previousExcluded = [];
+        localStorage.removeItem('compassCurrentMatch');
+        document.getElementById('blueTeam').innerHTML = '';
+        document.getElementById('redTeam').innerHTML = '';
+        document.getElementById('excludedPlayers').innerText = '';
+        document.getElementById('selectedMap').innerText = '';
+        document.getElementById('teamResultArea').classList.add('hidden');
+        document.getElementById('mapResultArea').classList.add('hidden');
+        document.getElementById('recordControl').classList.add('hidden');
+        document.getElementById('resultArea').classList.add('hidden');
     }
 
     function removePlayerInput(btn) {
@@ -453,21 +696,15 @@
     function getPlayersData() {
         const active = [];
         const fixedSpectators = [];
-
         document.querySelectorAll('.input-group').forEach(group => {
             const nameInput = group.querySelector('.playerName');
             const specCheckbox = group.querySelector('.isSpectator');
             const name = nameInput.value.trim();
-
             if (name !== '') {
-                if (specCheckbox && specCheckbox.checked) {
-                    fixedSpectators.push(name);
-                } else {
-                    active.push(name);
-                }
+                if (specCheckbox && specCheckbox.checked) fixedSpectators.push(name);
+                else active.push(name);
             }
         });
-
         return { active, fixedSpectators };
     }
 
@@ -490,54 +727,80 @@
             return false;
         }
 
-        let pool = shuffleArray(active);
-        let playing = [];
+        if (currentMatchHasTeams && !currentMatchConfirmed) {
+            const proceed = confirm('まだチーム確定していない抽選結果があります。新しい抽選を行うと、現在の未確定チームは破棄されます。続行しますか？');
+            if (!proceed) return false;
+        }
 
-        let guaranteed = pool.filter(p => previousExcluded.includes(p));
-        let others = pool.filter(p => !previousExcluded.includes(p));
-        playing = guaranteed.concat(others).slice(0, teamSize * 2);
-        
-        let shuffledPlaying = shuffleArray(playing);
+        const pool = shuffleArray(active);
+        const guaranteed = pool.filter(p => previousExcluded.includes(p));
+        const others = pool.filter(p => !previousExcluded.includes(p));
+        const playing = guaranteed.concat(others).slice(0, teamSize * 2);
+        const shuffledPlaying = shuffleArray(playing);
+
         currentMatchPlayers.blue = shuffledPlaying.slice(0, teamSize);
         currentMatchPlayers.red = shuffledPlaying.slice(teamSize, teamSize * 2);
-        
-        let randomExcluded = active.filter(p => !playing.includes(p));
+        const randomExcluded = active.filter(p => !playing.includes(p));
         previousExcluded = randomExcluded;
+        currentMatchSpectators = fixedSpectators.concat(randomExcluded);
+        currentMatchMap = '';
+        currentMatchHasTeams = true;
+        currentMatchConfirmed = false;
+        currentMatchHistoryId = null;
 
-        let allSpectators = fixedSpectators.concat(randomExcluded);
-
-        document.getElementById('blueTeam').innerHTML = currentMatchPlayers.blue.map(n => `<li>${n}</li>`).join('');
-        document.getElementById('redTeam').innerHTML = currentMatchPlayers.red.map(n => `<li>${n}</li>`).join('');
-        document.getElementById('excludedPlayers').innerText = allSpectators.length > 0 ? "👀 観戦: " + allSpectators.join(" , ") : "";
-        
-        document.getElementById('recordControl').classList.remove('hidden');
+        renderTeamLists();
+        document.getElementById('excludedPlayers').innerText = currentMatchSpectators.length > 0
+            ? '👀 観戦: ' + currentMatchSpectators.join(' , ')
+            : '';
+        document.getElementById('selectedMap').innerText = '';
+        document.getElementById('teamResultArea').classList.remove('hidden');
+        document.getElementById('mapResultArea').classList.add('hidden');
+        updateTeamConfirmationUI();
+        saveCurrentMatch();
         return true;
     }
 
-    function decideBoth(size) {
-        if(!generateTeam(size)) return;
+    function getActiveMaps() {
         const activeMaps = Array.from(document.querySelectorAll('.map-checkbox:checked')).map(cb => cb.value);
         document.querySelectorAll('.custom-map-input').forEach(input => {
-            if(input.value.trim() !== "" && input.previousElementSibling.checked) activeMaps.push(input.value.trim());
+            if (input.value.trim() !== '' && input.previousElementSibling.checked) activeMaps.push(input.value.trim());
         });
-        if(activeMaps.length === 0) return;
-        document.getElementById('selectedMap').innerText = activeMaps[Math.floor(Math.random() * activeMaps.length)];
+        return activeMaps;
+    }
+
+    function decideBoth(size) {
+        const activeMaps = getActiveMaps();
+        if (activeMaps.length === 0) {
+            document.getElementById('errorMessage').innerText = '⚠️ 抽選するマップを1つ以上選択してください';
+            document.getElementById('errorMessage').style.display = 'block';
+            return;
+        }
+        if (!generateTeam(size)) return;
+        currentMatchMap = activeMaps[Math.floor(Math.random() * activeMaps.length)];
+        document.getElementById('selectedMap').innerText = currentMatchMap;
         document.getElementById('teamResultArea').classList.remove('hidden');
         document.getElementById('mapResultArea').classList.remove('hidden');
+        saveCurrentMatch();
         updateDisplay();
     }
 
     function decideTeamOnly(size) {
-        if(!generateTeam(size)) return;
+        if (!generateTeam(size)) return;
         document.getElementById('teamResultArea').classList.remove('hidden');
         updateDisplay();
     }
 
     function decideMapOnly() {
-        const activeMaps = Array.from(document.querySelectorAll('.map-checkbox:checked')).map(cb => cb.value);
-        if(activeMaps.length === 0) return;
-        document.getElementById('selectedMap').innerText = activeMaps[Math.floor(Math.random() * activeMaps.length)];
+        const activeMaps = getActiveMaps();
+        if (activeMaps.length === 0) {
+            document.getElementById('errorMessage').innerText = '⚠️ 抽選するマップを1つ以上選択してください';
+            document.getElementById('errorMessage').style.display = 'block';
+            return;
+        }
+        currentMatchMap = activeMaps[Math.floor(Math.random() * activeMaps.length)];
+        document.getElementById('selectedMap').innerText = currentMatchMap;
         document.getElementById('mapResultArea').classList.remove('hidden');
+        saveCurrentMatch();
         updateDisplay();
     }
 
@@ -558,37 +821,57 @@
         document.querySelectorAll('.map-checkbox').forEach(cb => cb.checked = state);
     }
 
-    function saveWebhook() { localStorage.setItem('compassWebhookUrl', document.getElementById('webhookUrl').value.trim()); document.getElementById('webhookStatus').style.display='inline'; setTimeout(()=>document.getElementById('webhookStatus').style.display='none', 2000); }
-    function resetWebhook() { localStorage.removeItem('compassWebhookUrl'); document.getElementById('webhookUrl').value=''; }
+    function saveWebhook() {
+        localStorage.setItem('compassWebhookUrl', document.getElementById('webhookUrl').value.trim());
+        document.getElementById('webhookStatus').style.display = 'inline';
+        setTimeout(() => document.getElementById('webhookStatus').style.display = 'none', 2000);
+    }
+    function resetWebhook() {
+        localStorage.removeItem('compassWebhookUrl');
+        document.getElementById('webhookUrl').value = '';
+    }
 
     function createResultText() {
-        let text = "【チーム分け】\n";
-        if(!document.getElementById('teamResultArea').classList.contains('hidden')) {
+        let text = '【チーム分け】\n';
+        if (!document.getElementById('teamResultArea').classList.contains('hidden')) {
             text += `🟦 青: ${currentMatchPlayers.blue.join('、')}\n🟥 赤: ${currentMatchPlayers.red.join('、')}\n`;
-            const specText = document.getElementById('excludedPlayers').innerText;
-            if(specText) text += `${specText}\n`;
+            if (currentMatchSpectators.length > 0) text += '👀 観戦: ' + currentMatchSpectators.join(' , ') + '\n';
         }
-        if(!document.getElementById('mapResultArea').classList.contains('hidden')) {
+        if (!document.getElementById('mapResultArea').classList.contains('hidden')) {
             text += `🗺️ マップ: ${document.getElementById('selectedMap').innerText}`;
         }
         return text;
     }
 
-    function copyToClipboard() { navigator.clipboard.writeText(createResultText()); alert("コピーしました！"); }
+    function copyToClipboard() {
+        navigator.clipboard.writeText(createResultText()).then(() => alert('コピーしました！'))
+            .catch(() => alert('コピーできませんでした。ブラウザの権限を確認してください。'));
+    }
 
     function sendToDiscord() {
         const url = localStorage.getItem('compassWebhookUrl');
-        if(!url) return alert("URLを設定してください");
-        fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({content: createResultText()}) })
-        .then(res => { if(res.ok) alert("送信しました！"); });
+        if (!url) return alert('URLを設定してください');
+        fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: createResultText() })
+        }).then(res => {
+            if (res.ok) alert('送信しました！');
+            else alert('送信に失敗しました。Webhook URLを確認してください。');
+        }).catch(() => alert('送信に失敗しました。通信状態を確認してください。'));
     }
 
     function openPatchNotes() {
         const modal = document.getElementById('patchNoteModal');
         modal.style.display = 'flex';
-        fetch('patchnotes.txt?' + Date.now()).then(res => res.text()).then(text => document.getElementById('patchNoteBody').innerText = text).catch(() => document.getElementById('patchNoteBody').innerText = "");
+        fetch('patchnotes.txt?' + Date.now())
+            .then(res => res.text())
+            .then(text => document.getElementById('patchNoteBody').innerText = text)
+            .catch(() => document.getElementById('patchNoteBody').innerText = '');
     }
-    function closePatchNotes() { document.getElementById('patchNoteModal').style.display = 'none'; }
+    function closePatchNotes() {
+        document.getElementById('patchNoteModal').style.display = 'none';
+    }
 </script>
 
 </body>
